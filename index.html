@@ -5,19 +5,28 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>NumberMyPage: add page numbers to a PDF</title>
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#f2f4f6);--mute:light-dark(#56606b,#a5afb9);--line:light-dark(#c9cfd5,#3a434c);--desk:light-dark(#ffd84a,#2a2f36);--accent:#ffd84a}
+:root{color-scheme:light dark;--bg:light-dark(#fbfdfb,#0d1713);--ink:light-dark(#10241c,#eaf4ee);--mute:light-dark(#4c6358,#9db5a9);--line:light-dark(#b9ccc2,#3a5247);--desk:light-dark(#bfe3cf,#16382b);--accent:light-dark(#0f6b4a,#6fd6a4);--on:light-dark(#fff,#0a2018)}
 *{box-sizing:border-box;min-width:0}
 html,body{min-height:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
 main{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);min-height:100vh}
 .desk{background:var(--desk);display:grid;place-items:center;align-content:center;gap:16px;padding:32px 16px}
-.sheet{position:relative;width:min(300px,74%);aspect-ratio:8.5/11;background:#fff;box-shadow:0 10px 30px #0003;padding:19% 13%;display:grid;align-content:start;gap:11px}
+.sheet{position:relative;width:min(var(--w,300px),92%);aspect-ratio:8.5/11;background:#fff;box-shadow:0 10px 30px #0003;padding:19% 13%;display:grid;align-content:start;gap:11px}
 .sheet i{height:6px;background:#dfe3e7}
 .sheet i:first-child{height:13px;width:60%;background:#b9c0c7;margin-bottom:8px}
 .sheet button{position:absolute;width:31%;height:44px;border:1px dashed #9aa3ac;border-radius:4px;background:none;color:#101418;font:13px system-ui,sans-serif;cursor:pointer;padding:0}
-.sheet button:hover{background:#fff6cf}
-.sheet button[aria-pressed=true]{border:2px solid #101418;background:#ffd84a;font-weight:600}
-.desk p{margin:0;font-size:14px}
+.sheet button:hover{background:#e3f4ea}
+.sheet button[aria-pressed=true]{border:2px solid #0f6b4a;background:#bfe3cf;font-weight:600}
+.sheet canvas{position:absolute;inset:0;width:100%;height:100%;display:none}
+.sheet.live{padding:0}.sheet.live i{display:none}.sheet.live canvas{display:block}
+.sheet.live button{border-color:#9aa3ac88;max-height:16%}
+.sheet.live button:hover{background:#0f6b4a22}
+.sheet.live button[aria-pressed=true]{border:2px solid #0f6b4a;background:none}
+.desk p{margin:0;font-size:14px;text-align:center}
+.nav{display:flex;align-items:center;gap:8px;font-size:14px}.nav[hidden]{display:none}
+.nav button,.nav input{font:16px system-ui,sans-serif;height:44px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink)}
+.nav button{width:44px;cursor:pointer}.nav button:disabled{opacity:.45;cursor:default}
+.nav input{width:76px;text-align:center}
 form{padding:clamp(24px,5vw,64px);display:grid;gap:22px;align-content:center;max-width:620px}
 h1{font-size:clamp(30px,4vw,42px);line-height:1.08;margin:0;letter-spacing:-.02em}
 p{margin:0}
@@ -29,9 +38,12 @@ p{margin:0}
 .row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 label.f{display:grid;gap:5px;font-size:14px;font-weight:600;align-content:start}
 .f input,.f select{font:16px system-ui,sans-serif;height:44px;padding:0 10px;border:1px solid var(--line);border-radius:7px;background:var(--bg);color:var(--ink);width:100%}
-#go{font:600 17px system-ui,sans-serif;min-height:52px;border:0;border-radius:9px;background:var(--accent);color:#101418;cursor:pointer}
+.checks{display:grid;gap:4px}
+.c{display:flex;gap:10px;align-items:center;min-height:32px;font-size:15px;cursor:pointer}
+.c input{width:18px;height:18px;margin:0;flex:none;accent-color:var(--accent)}
+#go{font:600 17px system-ui,sans-serif;min-height:52px;border:0;border-radius:9px;background:var(--accent);color:var(--on);cursor:pointer}
 #go:disabled{opacity:.45;cursor:not-allowed}
-:focus-visible{outline:3px solid #2b7fff;outline-offset:2px}
+:focus-visible{outline:3px solid light-dark(#1b63d8,#8fb8ff);outline-offset:2px}
 #msg{min-height:24px;font-size:15px}#msg.bad{color:light-dark(#b3261e,#ff9c94)}
 @media(max-width:680px){main{grid-template-columns:minmax(0,1fr)}form{order:-1}}
 </style>
@@ -39,8 +51,9 @@ label.f{display:grid;gap:5px;font-size:14px;font-weight:600;align-content:start}
 <body>
 <main>
 <section class="desk" aria-label="Number position">
-  <div class="sheet" id="sheet"><i></i><i></i><i></i><i></i><i></i><i style="width:70%"></i><i></i><i></i><i style="width:45%"></i></div>
-  <p style="text-align:center">Click a spot to place the numbers</p>
+  <div class="sheet" id="sheet"><i></i><i></i><i></i><i></i><i></i><i style="width:70%"></i><i></i><i></i><i style="width:45%"></i><canvas id="view" aria-hidden="true"></canvas></div>
+  <div class="nav" id="nav" hidden><button type="button" id="prev" aria-label="Previous page">&#8249;</button><label for="at">Page</label><input id="at" type="number" min="1" step="1" value="1"><span id="total"></span><button type="button" id="next" aria-label="Next page">&#8250;</button></div>
+  <p id="hint" role="status">Click a spot to place the numbers</p>
 </section>
 <form id="form">
   <h1>NumberMyPage</h1>
@@ -49,8 +62,18 @@ label.f{display:grid;gap:5px;font-size:14px;font-weight:600;align-content:start}
   <div class="row">
     <label class="f" for="skip">Pages to skip at the start<input id="skip" type="number" min="0" step="1" value="0"></label>
     <label class="f" for="start">First number<input id="start" type="number" min="0" step="1" value="1"></label>
+    <label class="f" for="position" style="grid-column:1/-1">Position<select id="position"><option value="top-left">Top left</option><option value="top-center">Top center</option><option value="top-right">Top right</option><option value="bottom-left">Bottom left</option><option value="bottom-center" selected>Bottom center</option><option value="bottom-right">Bottom right</option></select></label>
     <label class="f" for="style">Style<select id="style"><option value="n">1</option><option value="p">Page 1</option><option value="of">1 of 10</option><option value="dash">- 1 -</option></select></label>
     <label class="f" for="size">Text size<select id="size"><option value="8">Small</option><option value="10" selected>Medium</option><option value="13">Large</option></select></label>
+    <label class="f" for="before">Text before (optional)<input id="before" type="text" maxlength="40" placeholder="Appendix A - " autocomplete="off"></label>
+    <label class="f" for="after">Text after (optional)<input id="after" type="text" maxlength="40" autocomplete="off"></label>
+    <label class="f" for="out">Pages to leave out<input id="out" type="text" placeholder="1-3, 45, 120-122" autocomplete="off"></label>
+    <label class="f" for="digits">Leading zeros<select id="digits"><option value="1">None (12)</option><option value="3">3 digits (012)</option><option value="4">4 digits (0012)</option><option value="6">6 digits (000012)</option></select></label>
+  </div>
+  <div class="checks">
+    <label class="c"><input type="checkbox" id="count" checked>Left-out pages still count</label>
+    <label class="c"><input type="checkbox" id="scale" checked>Match number size to page size</label>
+    <label class="c"><input type="checkbox" id="white">Put a white box behind each number</label>
   </div>
   <button id="go" disabled>Add numbers and download</button>
   <p id="msg" role="status"></p>
@@ -78,38 +101,173 @@ label.f{display:grid;gap:5px;font-size:14px;font-weight:600;align-content:start}
 {
 const $=id=>document.getElementById(id);
 const {PDFDocument,StandardFonts,rgb,degrees}=PDFLib;
-let bytes=null,fileName='',pages=0,pos='bottom-center',load=0;
+let bytes=null,fileName='',pages=0,dims=[],pos='bottom-center',load=0;
 
-const label=(n,last)=>({n:`${n}`,p:`Page ${n}`,of:`${n} of ${last}`,dash:`- ${n} -`})[$('style').value];
 const num=id=>{const v=$(id).valueAsNumber;return Number.isInteger(v)&&v>=0?v:null};
 const say=(t,bad)=>{$('msg').textContent=t;$('msg').className=bad?'bad':''};
+function label(n,last){
+  const d=String(n).padStart(+$('digits').value,'0');
+  return $('before').value+{n:d,p:`Page ${d}`,of:`${d} of ${last}`,dash:`- ${d} -`}[$('style').value]+$('after').value;
+}
+
+// Reads "1-3, 45" into a set of page positions. Returns null if it can't be understood.
+function leftOut(){
+  const set=new Set();
+  for(const part of $('out').value.split(/[,;]/).map(s=>s.trim()).filter(Boolean)){
+    const m=/^(\d+)(?:\s*[-\u2013]\s*(\d+))?$/.exec(part);
+    if(!m)return null;
+    const a=+m[1],b=+(m[2]??a);
+    if(a<1||b<a||b>pages)return null;
+    for(let i=a;i<=b;i++)set.add(i);
+  }
+  return set;
+}
+// The number for every page, or null where a page gets none.
+function plan(){
+  const skip=num('skip')??0,out=leftOut()??new Set(),count=$('count').checked,nums=[];
+  let n=num('start')??1;
+  for(let i=0;i<pages;i++){
+    if(i<skip)nums.push(null);
+    else if(out.has(i+1)){nums.push(null);if(count)n++}
+    else nums.push(n++);
+  }
+  return {nums,last:n-1};
+}
+
+// The visible part of a page, in the page's own coordinates.
+function visible(p){
+  const m=p.getMediaBox(),c=p.getCropBox();
+  const x=Math.max(m.x,c.x),y=Math.max(m.y,c.y),width=Math.min(m.x+m.width,c.x+c.width)-x,height=Math.min(m.y+m.height,c.y+c.height)-y;
+  return width>0&&height>0?{x,y,width,height}:m;
+}
+const turn=p=>((p.getRotation().angle%360)+360)%360;
+const seen=p=>{const c=visible(p);return turn(p)%180?[c.height,c.width]:[c.width,c.height]};
+
+// Where a number goes on a page as seen, measured from its bottom left. Used by the preview and the download.
+function layout([W,H],width){
+  let f=$('scale').checked?Math.min(W,H)/612:1;
+  if(Math.abs(f-1)<.05)f=1; // Letter and A4 get the same size
+  const size=+$('size').value*f,tw=width(size),side=36*f,edge=24*f,[v,h]=pos.split('-');
+  const x=h==='left'?side:h==='right'?W-side-tw:(W-tw)/2,y=v==='bottom'?edge:H-edge-size*.72;
+  const pad=size*.4;
+  return {x,y,size,box:{x:x-pad,y:y-pad,width:tw+2*pad,height:size*.72+2*pad}};
+}
+
+// Settings that suit every report are remembered. Page choices and custom text are not.
+const KEEP=['style','size','digits','count','scale','white'];
+function save(){
+  const o={pos};
+  for(const id of KEEP)o[id]=$(id).type==='checkbox'?$(id).checked:$(id).value;
+  try{localStorage.setItem('numbermypage',JSON.stringify(o))}catch{}
+}
+function restore(){
+  try{
+    const o=JSON.parse(localStorage.getItem('numbermypage'))||{};
+    if(/^(top|bottom)-(left|center|right)$/.test(o.pos))pos=o.pos;
+    for(const id of KEEP){
+      const e=$(id);
+      if(e.type==='checkbox'){if(typeof o[id]==='boolean')e.checked=o[id]}
+      else if([...e.options].some(x=>x.value===o[id]))e.value=o[id];
+    }
+  }catch{}
+}
 
 for(const v of['top','bottom'])for(const h of['left','center','right']){
   const b=document.createElement('button');
   b.type='button';b.dataset.pos=`${v}-${h}`;b.setAttribute('aria-label',`${v} ${h}`);
   b.style[v]='2%';b.style.left={left:'2%',center:'34.5%',right:'67%'}[h];
-  b.onclick=()=>{pos=b.dataset.pos;draw()};
+  b.onclick=()=>{pos=b.dataset.pos;save();draw()};
   $('sheet').append(b);
 }
-function draw(){
-  const s=num('start')??1,k=num('skip')??0,last=pages?Math.max(s,s+pages-k-1):s+9;
-  for(const b of $('sheet').querySelectorAll('button')){
-    const on=b.dataset.pos===pos;
-    b.setAttribute('aria-pressed',on);b.textContent=on?label(s,last):'';
+
+// Preview
+let lib=null,view=null,task=null,shot=null,at=1,turnNo=0;
+function getLib(){
+  return lib??=new Promise((ok,no)=>{
+    const s=document.createElement('script');
+    s.src='vendor/pdf.min.js';
+    s.onload=()=>{pdfjsLib.GlobalWorkerOptions.workerSrc='vendor/pdf.worker.min.js';ok(pdfjsLib)};
+    s.onerror=()=>{lib=null;s.remove();no(new Error('Preview library missing'))};
+    document.head.append(s);
+  });
+}
+function closeView(){
+  turnNo++;task?.cancel();task=null;view?.destroy();view=null;shot=null;
+  $('sheet').classList.remove('live');$('sheet').style.aspectRatio='';$('sheet').style.removeProperty('--w');
+  $('nav').hidden=true;
+}
+async function openView(id){
+  try{
+    const l=await getLib();
+    if(id!==load)return;
+    // isEvalSupported:false closes CVE-2024-4367 in this PDF.js version. Keep it.
+    const job=l.getDocument({data:bytes.slice(0),isEvalSupported:false}),d=await job.promise;
+    if(id!==load)return job.destroy();
+    view=job;view.doc=d;at=1;
+    $('total').textContent=`of ${pages}`;$('at').max=pages;$('nav').hidden=false;
+    await show(1);
+  }catch(e){if(id===load){console.error(e);closeView();draw();$('hint').textContent='No preview for this file. You can still add numbers.'}}
+}
+async function show(n){
+  if(!view)return;
+  at=Math.min(pages,Math.max(1,n||1));$('at').value=at;
+  $('prev').disabled=at===1;$('next').disabled=at===pages;
+  const me=++turnNo,page=at;
+  task?.cancel();
+  try{
+    const p=await view.doc.getPage(page);
+    if(me!==turnNo)return;
+    const [W,H]=dims[page-1],w=Math.max(120,Math.min(440,560*W/H)),base=p.getViewport({scale:1});
+    const vp=p.getViewport({scale:w*Math.min(2,devicePixelRatio||1)*1.5/base.width});
+    const c=document.createElement('canvas');c.width=Math.round(vp.width);c.height=Math.round(vp.height);
+    task=p.render({canvasContext:c.getContext('2d'),viewport:vp});
+    await task.promise;
+    if(me!==turnNo)return;
+    shot={c,page};
+    $('sheet').style.aspectRatio=`${W}/${H}`;$('sheet').style.setProperty('--w',w+'px');$('sheet').classList.add('live');
+    draw();
+  }catch(e){
+    if(me!==turnNo||e.name==='RenderingCancelledException')return;
+    console.error(e);shot=null;$('sheet').classList.remove('live');draw();
+    $('hint').textContent=`Page ${page} can't be previewed. You can still add numbers.`;
   }
 }
-$('form').addEventListener('input',()=>{draw();say('')});
+$('prev').onclick=()=>show(at-1);
+$('next').onclick=()=>show(at+1);
+$('at').onchange=()=>show(Math.floor($('at').valueAsNumber));
+
+function draw(){
+  const {nums,last}=pages?plan():{nums:[num('start')??1],last:(num('start')??1)+9};
+  for(const b of $('sheet').querySelectorAll('button')){
+    const on=b.dataset.pos===pos;
+    b.setAttribute('aria-pressed',on);b.textContent=on&&!shot?label(nums.find(n=>n!==null)??1,last):'';
+  }
+  $('position').value=pos;
+  $('hint').textContent='Click a spot to place the numbers';
+  if(!shot)return;
+  const cv=$('view'),g=cv.getContext('2d'),d=dims[shot.page-1],n=nums[shot.page-1];
+  cv.width=shot.c.width;cv.height=shot.c.height;g.drawImage(shot.c,0,0);
+  if(n===null){$('hint').textContent='This page won\'t get a number';return}
+  const text=label(n,last),H=d[1],font=s=>`${s}px Helvetica, Arial, sans-serif`;
+  g.scale(cv.width/d[0],cv.height/H);
+  const q=layout(d,s=>{g.font=font(s);return g.measureText(text).width});
+  if($('white').checked){g.fillStyle='#fff';g.fillRect(q.box.x,H-q.box.y-q.box.height,q.box.width,q.box.height)}
+  g.fillStyle='#000';g.font=font(q.size);g.fillText(text,q.x,H-q.y);
+}
+$('form').addEventListener('input',e=>{if(e.target.id==='file')return;pos=$('position').value;save();draw();say('')});
 
 async function take(f){
   if(!f)return;
   const id=++load;
-  bytes=null;pages=0;$('go').disabled=true;say('');
+  closeView();
+  bytes=null;pages=0;dims=[];$('go').disabled=true;say('');
   $('name').textContent=f.name;$('info').textContent='Reading…';
+  let ok=false;
   try{
-    const b=await f.arrayBuffer(),d=await PDFDocument.load(b,{updateMetadata:false}),n=d.getPageCount();
+    const b=await f.arrayBuffer(),d=await PDFDocument.load(b,{updateMetadata:false}),s=d.getPages().map(seen);
     if(id!==load)return;
-    bytes=b;fileName=f.name;pages=n;
-    $('info').textContent=`${n} page${n===1?'':'s'}. Click to choose a different file.`;
+    bytes=b;fileName=f.name;pages=s.length;dims=s;ok=true;
+    $('info').textContent=`${pages} page${pages===1?'':'s'}. Click to choose a different file.`;
     $('go').disabled=false;
   }catch(e){
     if(id!==load)return;
@@ -117,6 +275,7 @@ async function take(f){
     say(/encrypt/i.test(e.message)?'This PDF is password-protected or locked, so it can\'t be edited here.':'This file couldn\'t be read as a PDF. It may be damaged.',true);
   }
   draw();
+  if(ok){$('hint').textContent='Loading preview…';openView(id)}
 }
 $('file').onchange=e=>{take(e.target.files[0]);e.target.value=''};
 addEventListener('dragover',e=>{e.preventDefault();$('drop').classList.add('over')});
@@ -126,32 +285,37 @@ addEventListener('drop',e=>{e.preventDefault();$('drop').classList.remove('over'
 $('form').onsubmit=async e=>{
   e.preventDefault();
   if(!bytes)return;
-  const skip=num('skip'),start=num('start');
+  const skip=num('skip'),start=num('start'),id=load;
   if(skip===null||start===null)return say('Use whole numbers, 0 or higher.',true);
   if(skip>=pages)return say(`This PDF has ${pages} page${pages===1?'':'s'}, so skipping ${skip} leaves nothing to number.`,true);
+  if(!leftOut())return say(`Write the pages to leave out like 1-3, 45. This PDF has pages 1 to ${pages}.`,true);
+  const {nums,last}=plan();
+  if(nums.every(n=>n===null))return say('Every page is skipped or left out, so there is nothing to number.',true);
+  const texts=nums.map(n=>n===null?null:label(n,last)),white=$('white').checked,name=fileName;
   $('go').disabled=true;say('Adding numbers…');
   try{
     const doc=await PDFDocument.load(bytes,{updateMetadata:false}),font=await doc.embedFont(StandardFonts.Helvetica);
-    const size=+$('size').value,[v,h]=pos.split('-'),last=start+pages-skip-1,side=36,edge=24;
+    try{font.encodeText($('before').value+$('after').value)}
+    catch{say('The text before or after the number has a character that can\'t be printed. Use plain letters, numbers and punctuation.',true);if(id===load)$('go').disabled=false;return}
     doc.getPages().forEach((p,i)=>{
-      if(i<skip)return;
-      const text=label(start+i-skip,last),tw=font.widthOfTextAtSize(text,size);
-      const c=p.getCropBox(),r=((p.getRotation().angle%360)+360)%360,turned=r%180!==0;
-      const W=turned?c.height:c.width,H=turned?c.width:c.height;
-      const x=h==='left'?side:h==='right'?W-side-tw:(W-tw)/2,y=v==='bottom'?edge:H-edge-size*.72;
+      const text=texts[i];
+      if(text===null)return;
+      const c=visible(p),r=turn(p),q=layout(seen(p),s=>font.widthOfTextAtSize(text,s));
       // Convert from the page as seen to the page's own, possibly rotated, coordinates.
-      const [ux,uy]=r===90?[c.width-y,x]:r===180?[c.width-x,c.height-y]:r===270?[y,c.height-x]:[x,y];
-      p.drawText(text,{x:c.x+ux,y:c.y+uy,size,font,color:rgb(0,0,0),rotate:degrees(r)});
+      const own=(x,y)=>{const [ux,uy]=r===90?[c.width-y,x]:r===180?[c.width-x,c.height-y]:r===270?[y,c.height-x]:[x,y];return {x:c.x+ux,y:c.y+uy,rotate:degrees(r)}};
+      if(white)p.drawRectangle({...own(q.box.x,q.box.y),width:q.box.width,height:q.box.height,color:rgb(1,1,1)});
+      p.drawText(text,{...own(q.x,q.y),size:q.size,font,color:rgb(0,0,0)});
     });
     const url=URL.createObjectURL(new Blob([await doc.save()],{type:'application/pdf'}));
     const a=document.createElement('a');
-    a.href=url;a.download=fileName.replace(/\.pdf$/i,'')+'-numbered.pdf';
+    a.href=url;a.download=name.replace(/\.pdf$/i,'')+'-numbered.pdf';
     document.body.append(a);a.click();a.remove();
     setTimeout(()=>URL.revokeObjectURL(url),60000);
     say(`Done. Look for ${a.download} in your downloads.`);
   }catch(err){console.error(err);say('Something in this PDF stopped the numbers from being added.',true)}
-  $('go').disabled=false;
+  if(id===load)$('go').disabled=false;
 };
+restore();
 draw();
 }
 </script>
