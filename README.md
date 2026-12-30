@@ -1,4 +1,4 @@
-# Add page numbers
+# Page Against the Machine
 
 A static, single-page app that adds page numbers to a PDF. Everything runs in the browser: files are never uploaded, and the page works offline.
 
